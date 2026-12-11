@@ -319,6 +319,84 @@ def plot_parameter_heatmap(
     return fig, ax
 
 
+def plot_aerial_image_2d(
+    x: np.ndarray,
+    y: np.ndarray,
+    intensity: np.ndarray,
+    title: str = '2-D Aerial Image',
+    cmap: str = 'hot',
+    fig: Optional[Figure] = None,
+    ax: Optional[Axes] = None,
+) -> Tuple[Figure, Axes]:
+    """2-D false-colour aerial image.
+
+    Args:
+        x: 1-D position array in um (columns).
+        y: 1-D position array in um (rows).
+        intensity: 2-D intensity array, shape (len(y), len(x)).
+        title: Plot title.
+        cmap: Matplotlib colourmap name.
+        fig, ax: Optional existing figure/axes.
+
+    Returns:
+        ``(fig, ax)`` tuple.
+    """
+    if ax is None:
+        fig, ax = plt.subplots(figsize=(6, 5))
+    im = ax.imshow(
+        intensity,
+        extent=[x[0], x[-1], y[0], y[-1]],
+        origin='lower',
+        aspect='equal',
+        cmap=cmap,
+    )
+    ax.set_xlabel('x (um)', fontsize=_LABEL_SIZE)
+    ax.set_ylabel('y (um)', fontsize=_LABEL_SIZE)
+    ax.set_title(title, fontsize=_TITLE_SIZE, fontweight='bold')
+    fig.colorbar(im, ax=ax, label='Normalised intensity')
+    fig.tight_layout()
+    return fig, ax
+
+
+def plot_dose_map_2d(
+    x: np.ndarray,
+    y: np.ndarray,
+    dose: np.ndarray,
+    title: str = '2-D Dose Map',
+    cmap: str = 'plasma',
+    fig: Optional[Figure] = None,
+    ax: Optional[Axes] = None,
+) -> Tuple[Figure, Axes]:
+    """2-D false-colour dose map.
+
+    Args:
+        x: 1-D position array in um (columns).
+        y: 1-D position array in um (rows).
+        dose: 2-D dose array in mJ/cm², shape (len(y), len(x)).
+        title: Plot title.
+        cmap: Matplotlib colourmap name.
+        fig, ax: Optional existing figure/axes.
+
+    Returns:
+        ``(fig, ax)`` tuple.
+    """
+    if ax is None:
+        fig, ax = plt.subplots(figsize=(6, 5))
+    im = ax.imshow(
+        dose,
+        extent=[x[0], x[-1], y[0], y[-1]],
+        origin='lower',
+        aspect='equal',
+        cmap=cmap,
+    )
+    ax.set_xlabel('x (um)', fontsize=_LABEL_SIZE)
+    ax.set_ylabel('y (um)', fontsize=_LABEL_SIZE)
+    ax.set_title(title, fontsize=_TITLE_SIZE, fontweight='bold')
+    fig.colorbar(im, ax=ax, label='Dose (mJ/cm²)')
+    fig.tight_layout()
+    return fig, ax
+
+
 def plot_material_comparison_bar(
     material_names: list[str],
     values: list[float],

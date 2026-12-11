@@ -26,6 +26,7 @@ from .materials import (
     MEMBRANES,
 )
 from .aerial_image import XRayMask, AerialImageSimulator
+from .plotting import plot_aerial_image_2d, plot_dose_map_2d
 from .resist import ResistExposureModel
 from .thermal import MembraneMechanics, ThermalAnalysis
 from .config import SimulationConfig, default_config
@@ -49,4 +50,7 @@ __all__ = [
     # Config
     "SimulationConfig",
     "default_config",
+    # 2D plotting
+    "plot_aerial_image_2d",
+    "plot_dose_map_2d",
 ]

@@ -46,6 +46,8 @@ class XRayMask:
         membrane_thickness: float = 2.0,
         feature_size: float = 0.5,
         pitch: float = 1.0,
+        feature_size_y: float | None = None,
+        pitch_y: float | None = None,
     ):
         self.absorber_key = absorber_material
         self.absorber: MaterialProperties = MATERIALS[absorber_material]
@@ -57,6 +59,8 @@ class XRayMask:
 
         self.feature_size = feature_size
         self.pitch = pitch
+        self.feature_size_y = feature_size_y if feature_size_y is not None else feature_size
+        self.pitch_y = pitch_y if pitch_y is not None else pitch
 
     def get_transmission_profile(
         self, x_positions: np.ndarray, energy_kev: float
@@ -89,6 +93,35 @@ class XRayMask:
             t_membrane,               # open area
         )
         return transmission
+
+    def get_transmission_profile_2d(
+        self, x: np.ndarray, y: np.ndarray, energy_kev: float
+    ) -> np.ndarray:
+        """2-D mask transmission on an x-y grid.
+
+        Returns shape (len(y), len(x)) — numpy/imshow convention (row=y, col=x).
+        Absorber rectangles of size feature_size × feature_size_y repeat
+        with pitch × pitch_y.
+
+        Args:
+            x: 1-D array of x coordinates in um.
+            y: 1-D array of y coordinates in um.
+            energy_kev: Photon energy in keV.
+
+        Returns:
+            2-D transmission array, shape (len(y), len(x)), values in 0--1.
+        """
+        mu_abs = self.absorber.get_attenuation_coefficient(energy_kev) * 1e-4
+        mu_mem = self.membrane.get_attenuation_coefficient(energy_kev) * 1e-4
+
+        X, Y = np.meshgrid(x, y)
+        x_mod = np.mod(X, self.pitch)
+        y_mod = np.mod(Y, self.pitch_y)
+        in_absorber = (x_mod < self.feature_size) & (y_mod < self.feature_size_y)
+
+        t_mem = np.exp(-mu_mem * self.membrane_thickness)
+        t_abs = np.exp(-mu_abs * self.absorber_thickness)
+        return np.where(in_absorber, t_mem * t_abs, t_mem)
 
 
 class AerialImageSimulator:
@@ -199,6 +232,94 @@ class AerialImageSimulator:
 
         I_max = np.max(i_period)
         I_min = np.min(i_period)
+        if (I_max + I_min) == 0:
+            return 0.0
+        return float((I_max - I_min) / (I_max + I_min))
+
+    def fresnel_propagation_2d(
+        self,
+        field_at_mask: np.ndarray,
+        dx: float,
+        dy: float,
+        wavelength: float,
+    ) -> np.ndarray:
+        """Angular-spectrum FFT Fresnel propagation from mask to resist.
+
+        O(N² log N) vs O(N⁴) for direct summation.  A unit plane wave
+        propagates to unit intensity (normalisation is automatic for
+        the FFT angular-spectrum method).
+
+        For Fresnel numbers F < 0.1 the geometric (shadow) limit is
+        returned directly.
+
+        Args:
+            field_at_mask: Complex field amplitude, shape (Ny, Nx).
+            dx: Pixel pitch in x in um.
+            dy: Pixel pitch in y in um.
+            wavelength: X-ray wavelength in um.
+
+        Returns:
+            Intensity (|E|²) at resist plane, shape (Ny, Nx).
+        """
+        feat = np.sqrt(self.mask.feature_size * self.mask.feature_size_y)
+        fresnel_number = feat**2 / (wavelength * self.gap)
+        if fresnel_number < 0.1:
+            return np.abs(field_at_mask)**2
+
+        Ny, Nx = field_at_mask.shape
+        fx = np.fft.fftfreq(Nx, dx)
+        fy = np.fft.fftfreq(Ny, dy)
+        FX, FY = np.meshgrid(fx, fy)
+
+        H = (np.exp(1j * 2 * np.pi * self.gap / wavelength) *
+             np.exp(-1j * np.pi * wavelength * self.gap * (FX**2 + FY**2)))
+
+        field_resist = np.fft.ifft2(np.fft.fft2(field_at_mask) * H)
+        return np.abs(field_resist)**2
+
+    def compute_aerial_image_2d(
+        self,
+        energy_kev: float,
+        x_range: float = 3.0,
+        y_range: float = 3.0,
+        resolution_x: int = 500,
+        resolution_y: int = 500,
+    ) -> Tuple[np.ndarray, np.ndarray, np.ndarray]:
+        """Compute the 2-D aerial image at the resist plane.
+
+        Args:
+            energy_kev: Photon energy in keV.
+            x_range: Total spatial extent in x in um.
+            y_range: Total spatial extent in y in um.
+            resolution_x: Number of grid points in x.
+            resolution_y: Number of grid points in y.
+
+        Returns:
+            ``(x, y, intensity)`` where *intensity* has shape
+            ``(resolution_y, resolution_x)``.
+        """
+        wavelength_um = 1.24 / energy_kev / 1000
+        x = np.linspace(-x_range / 2, x_range / 2, resolution_x)
+        y = np.linspace(-y_range / 2, y_range / 2, resolution_y)
+        T = self.mask.get_transmission_profile_2d(x, y, energy_kev)
+        field = np.sqrt(T.astype(complex))
+        dx, dy = x[1] - x[0], y[1] - y[0]
+        if self.gap > 0:
+            intensity = self.fresnel_propagation_2d(field, dx, dy, wavelength_um)
+        else:
+            intensity = T
+        return x, y, intensity
+
+    def calculate_contrast_2d(self, intensity: np.ndarray) -> float:
+        """Michelson contrast over the full 2-D image.
+
+        Args:
+            intensity: 2-D intensity array.
+
+        Returns:
+            Michelson contrast (0 -- 1).
+        """
+        I_max, I_min = np.max(intensity), np.min(intensity)
         if (I_max + I_min) == 0:
             return 0.0
         return float((I_max - I_min) / (I_max + I_min))

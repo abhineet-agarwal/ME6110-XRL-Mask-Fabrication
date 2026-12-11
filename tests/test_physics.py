@@ -256,6 +256,65 @@ class TestConfig:
 
 
 # -----------------------------------------------------------------------
+# 2D Aerial image
+# -----------------------------------------------------------------------
+
+class TestAerialImage2D:
+    """Verify 2-D mask transmission and Fresnel propagation."""
+
+    def setup_method(self):
+        self.mask = XRayMask('Ta', 0.5, 'Si3N4', 2.0, 0.5, 1.0)
+        self.sim = AerialImageSimulator(self.mask, gap=10.0)
+
+    def test_transmission_2d_shape(self):
+        """Output shape must be (len(y), len(x))."""
+        x = np.linspace(-2, 2, 100)
+        y = np.linspace(-1, 1, 50)
+        T = self.mask.get_transmission_profile_2d(x, y, 1.5)
+        assert T.shape == (50, 100)
+
+    def test_transmission_2d_range(self):
+        """Transmission values must lie in [0, 1]."""
+        x = y = np.linspace(-2, 2, 100)
+        T = self.mask.get_transmission_profile_2d(x, y, 1.5)
+        assert np.all(T >= 0) and np.all(T <= 1)
+
+    def test_transmission_2d_periodicity(self):
+        """Pattern repeats every pitch in x (two full periods in window)."""
+        # endpoint=False ensures exact 1 µm period alignment (step = 0.01 µm)
+        x = np.linspace(0, 2, 200, endpoint=False)
+        y = np.linspace(0, 1, 100, endpoint=False)
+        T = self.mask.get_transmission_profile_2d(x, y, 1.5)
+        np.testing.assert_allclose(T[:, :100], T[:, 100:], atol=1e-6)
+
+    def test_compute_aerial_image_2d_shape(self):
+        """Output intensity shape must match requested resolution."""
+        x, y, I = self.sim.compute_aerial_image_2d(1.5, resolution_x=100, resolution_y=80)
+        assert I.shape == (80, 100)
+
+    def test_fresnel_2d_uniform_field(self):
+        """Unit plane wave should propagate to unit mean intensity."""
+        field = np.ones((64, 64), dtype=complex)
+        dx = dy = 0.05
+        wl = 1.24 / 1.5 / 1000
+        I = self.sim.fresnel_propagation_2d(field, dx, dy, wl)
+        np.testing.assert_allclose(np.mean(I), 1.0, rtol=0.05)
+
+    def test_contrast_2d_positive(self):
+        """2-D contrast must be strictly positive."""
+        x, y, I = self.sim.compute_aerial_image_2d(1.5, resolution_x=100, resolution_y=100)
+        assert 0 < self.sim.calculate_contrast_2d(I) <= 1
+
+    def test_feature_size_y_param(self):
+        """Non-square features should produce correct output shape."""
+        mask2 = XRayMask('Ta', 0.5, 'Si3N4', 2.0, 0.5, 1.0,
+                         feature_size_y=0.3, pitch_y=1.0)
+        T = mask2.get_transmission_profile_2d(
+            np.linspace(-1, 1, 100), np.linspace(-1, 1, 100), 1.5)
+        assert T.shape == (100, 100)
+
+
+# -----------------------------------------------------------------------
 # Contrast calculation
 # -----------------------------------------------------------------------
 

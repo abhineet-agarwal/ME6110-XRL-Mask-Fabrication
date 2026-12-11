@@ -142,7 +142,11 @@ class ResistExposureModel:
         """
         dx = x[1] - x[0]
         sigma_points = self.resist.blur / dx
-        return gaussian_filter1d(dose, sigma=sigma_points, mode='wrap')
+        if dose.ndim == 1:
+            return gaussian_filter1d(dose, sigma=sigma_points, mode='wrap')
+        else:
+            from scipy.ndimage import gaussian_filter
+            return gaussian_filter(dose, sigma=sigma_points, mode='wrap')
 
     # -----------------------------------------------------------------
     # Development
